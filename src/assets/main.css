@@ -451,3 +451,75 @@ body.mode-laptop .badge {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
+
+/* ==========================================================================
+   MISSING UTILITY CLASSES
+   Templates use these, but Bootstrap 5.3 only ships opacity steps of
+   10/25/50/75 and font sizes fs-1..fs-6, so they silently did nothing
+   (e.g. `bg-warning bg-opacity-20` rendered as a solid yellow circle that
+   hid the yellow icon on top of it).
+   ========================================================================== */
+.fs-7 { font-size: 0.85rem !important; }
+.fs-8 { font-size: 0.75rem !important; }
+.fw-extrabold { font-weight: 800 !important; }
+
+.bg-opacity-5  { --bs-bg-opacity: 0.05; }
+.bg-opacity-20 { --bs-bg-opacity: 0.2; }
+.bg-opacity-30 { --bs-bg-opacity: 0.3; }
+.bg-opacity-40 { --bs-bg-opacity: 0.4; }
+
+.border-opacity-5  { --bs-border-opacity: 0.05; }
+.border-opacity-30 { --bs-border-opacity: 0.3; }
+.border-opacity-40 { --bs-border-opacity: 0.4; }
+.border-opacity-60 { --bs-border-opacity: 0.6; }
+
+/* ==========================================================================
+   GAME SCREEN READABILITY
+   The battle screen is always shown on the classroom board, whatever the
+   Laptop/Smartboard toggle says, so its text scales with the screen instead
+   of using the fixed per-mode sizes above. `body` is in the selectors so
+   these win over `body.mode-* .answer-btn`.
+   ========================================================================== */
+.game-viewport {
+  position: relative;
+}
+
+body .game-viewport .question-display-box {
+  font-size: clamp(1.35rem, 0.9rem + 1.5vw, 3rem) !important;
+  line-height: 1.3 !important;
+  min-height: clamp(110px, 16vh, 220px) !important;
+  padding: clamp(1rem, 1.6vw, 2.25rem) !important;
+  overflow-wrap: anywhere;
+}
+
+body .game-viewport .answer-btn {
+  font-size: clamp(1.25rem, 0.8rem + 1.5vw, 3rem) !important;
+  line-height: 1.2 !important;
+  padding: clamp(0.9rem, 1.4vw, 2rem) !important;
+  overflow-wrap: anywhere;
+}
+
+body .game-viewport .option-badge {
+  width: clamp(40px, 3.6vw, 76px);
+  height: clamp(40px, 3.6vw, 76px);
+  font-size: clamp(1.3rem, 0.6rem + 1.4vw, 2.6rem);
+  border-radius: clamp(10px, 0.9vw, 18px);
+  margin-right: clamp(0.75rem, 1.2vw, 1.5rem);
+}
+
+/* "Answers locked" banner floats over the arena instead of pushing the
+   fixed-height arena down and cutting off the bottom answer row. */
+.round-banner {
+  position: absolute;
+  top: 84px;
+  left: 0;
+  right: 0;
+  z-index: 20;
+}
+
+@media (max-width: 900px) {
+  .round-banner {
+    position: sticky;
+    top: 0;
+  }
+}

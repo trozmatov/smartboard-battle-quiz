@@ -60,7 +60,7 @@ function selectQuiz(quiz) {
         <p class="mt-3 text-secondary">Testlar yuklanmoqda...</p>
       </div>
 
-      <div class="row g-4">
+      <div v-else class="row g-4">
         <div 
           v-for="(quiz, idx) in quizzes" 
           :key="quiz.id" 
@@ -75,6 +75,7 @@ function selectQuiz(quiz) {
               <div class="d-flex align-items-center gap-2 mb-3">
                 <span class="fs-2">{{ quiz.isAiGenerated ? '🤖' : '📝' }}</span>
                 <span v-if="quiz.isAiGenerated" class="badge bg-warning text-dark rounded-pill fs-8">AI Test</span>
+                <span v-else-if="quiz.isTemplate" class="badge bg-secondary rounded-pill fs-8">Namuna</span>
                 <span v-else class="badge bg-primary rounded-pill fs-8">Maxsus</span>
               </div>
               <h4 class="fw-bold mb-3 flex-grow-1">{{ quiz.title }}</h4>

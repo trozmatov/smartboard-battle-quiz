@@ -35,7 +35,7 @@ const timeLeft = ref(20);
 const isTimerRunning = ref(false);
 let timerInterval = null;
 let autoAdvanceTimer = null;
-const soundEnabled = ref(true);
+const soundEnabled = ref(sound.enabled);
 
 const p1MapContainer = ref(null);
 const p2MapContainer = ref(null);
@@ -205,6 +205,7 @@ function startTimer(duration) {
 
 function stopTimer() {
   if (timerInterval) clearInterval(timerInterval);
+  timerInterval = null;
   isTimerRunning.value = false;
 }
 
@@ -272,8 +273,13 @@ function handleNextQuestion() {
     autoAdvanceTimer = null;
   }
 
+  // Already finished: ignore stray calls (e.g. a late timeout)
+  if (game.value.status === 'finished') return;
+
   const nextIdx = game.value.currentQuestionIndex + 1;
   if (nextIdx >= totalQuestions.value) {
+    // Stop the countdown so it can't time out behind the results screen
+    stopTimer();
     game.value.status = 'finished';
     
     // Save highest score for local achievement
@@ -309,20 +315,36 @@ function triggerConfetti() {
   frame();
 }
 
-function restartGame() {
+// The map containers live inside `v-if="!isGameOver"`, so they are destroyed
+// when the results screen appears. Drop the stale Leaflet instances so
+// initMaps() can build fresh ones on the new containers.
+function destroyMaps() {
+  if (p1Map) p1Map.remove();
+  if (p2Map) p2Map.remove();
+  p1Map = p2Map = null;
+  p1GeoLayer = p2GeoLayer = null;
+  for (const k of Object.keys(p1Layers)) delete p1Layers[k];
+  for (const k of Object.keys(p2Layers)) delete p2Layers[k];
+}
+
+async function restartGame() {
   game.value.status = 'in_progress';
   game.value.currentQuestionIndex = 0;
   game.value.roundEnded = false;
-  game.value.p1.score = 0;
-  game.value.p2.score = 0;
-  game.value.p1.answeredCurrent = false;
-  game.value.p2.answeredCurrent = false;
+  for (const key of ['p1', 'p2']) {
+    game.value[key].score = 0;
+    game.value[key].answeredCurrent = false;
+    game.value[key].isCorrect = null;
+    game.value[key].clickedName = null;
+  }
   
   // Reshuffle questions
   game.value.p1Questions = [...game.value.questions].sort(() => Math.random() - 0.5);
   game.value.p2Questions = [...game.value.questions].sort(() => Math.random() - 0.5);
   
-  resetMapStyles();
+  destroyMaps();
+  await nextTick();
+  initMaps();
   startTimer(20);
 }
 
@@ -333,8 +355,7 @@ onMounted(() => {
 onUnmounted(() => {
   stopTimer();
   if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
-  if (p1Map) p1Map.remove();
-  if (p2Map) p2Map.remove();
+  destroyMaps();
 });
 </script>
 
@@ -391,7 +412,7 @@ onUnmounted(() => {
       <main v-if="!isGameOver" class="split-arena d-flex flex-column flex-md-row" style="height: calc(100dvh - 60px);">
         
         <!-- PLAYER 1 (Left/Top) -->
-        <section class="player-half flex-grow-1 position-relative border-end border-secondary border-opacity-50" style="background-color: #A9D8F5;">
+        <section class="player-half flex-grow-1 position-relative border-end border-secondary border-opacity-50" style="background-color: #A9D8F5; flex-basis: 0; min-height: 0; min-width: 0;">
           <div class="position-absolute top-0 start-50 translate-middle-x mt-3 z-3 w-75 text-center" style="pointer-events: none;">
             <div class="glass-card px-4 py-2 rounded-4 border border-warning shadow-lg d-inline-block" style="background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px);">
               <span class="text-warning small text-uppercase fw-bold d-block mb-1">Topishingiz kerak:</span>
@@ -407,11 +428,11 @@ onUnmounted(() => {
               <span v-else class="badge bg-danger fs-6 py-2 px-3 shadow"><i class="bi bi-x-circle-fill"></i> Xato! Bu {{ game.p1.clickedName }} edi</span>
             </div>
           </div>
-          <div ref="p1MapContainer" class="w-100 h-100" style="z-index: 1;"></div>
+          <div ref="p1MapContainer" class="position-absolute top-0 start-0 w-100 h-100" style="z-index: 1;"></div>
         </section>
 
         <!-- PLAYER 2 (Right/Bottom) -->
-        <section class="player-half flex-grow-1 position-relative" style="background-color: #A9D8F5;">
+        <section class="player-half flex-grow-1 position-relative" style="background-color: #A9D8F5; flex-basis: 0; min-height: 0; min-width: 0;">
           <div class="position-absolute top-0 start-50 translate-middle-x mt-3 z-3 w-75 text-center" style="pointer-events: none;">
             <div class="glass-card px-4 py-2 rounded-4 border border-info shadow-lg d-inline-block" style="background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px);">
               <span class="text-info small text-uppercase fw-bold d-block mb-1">Topishingiz kerak:</span>
@@ -427,7 +448,7 @@ onUnmounted(() => {
               <span v-else class="badge bg-danger fs-6 py-2 px-3 shadow"><i class="bi bi-x-circle-fill"></i> Xato! Bu {{ game.p2.clickedName }} edi</span>
             </div>
           </div>
-          <div ref="p2MapContainer" class="w-100 h-100" style="z-index: 1;"></div>
+          <div ref="p2MapContainer" class="position-absolute top-0 start-0 w-100 h-100" style="z-index: 1;"></div>
         </section>
       </main>
 

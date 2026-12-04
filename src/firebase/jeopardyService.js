@@ -9,7 +9,7 @@ import {
   query, 
   orderBy 
 } from 'firebase/firestore';
-import { db } from './config';
+import { db, isFirebaseConfigured } from './config';
 import { toFirestoreData } from '../utils/helpers';
 
 const JEOPARDY_COLLECTION = 'jeopardy_games';
@@ -84,6 +84,7 @@ export const DEFAULT_JEOPARDY_GAMES = [
  * @returns {Promise<Array>} List of jeopardy game objects
  */
 export async function getJeopardyGames() {
+  if (!isFirebaseConfigured) return DEFAULT_JEOPARDY_GAMES;
   try {
     const q = collection(db, JEOPARDY_COLLECTION);
     const querySnapshot = await getDocs(q);

@@ -68,7 +68,7 @@ let unsubscribeFirestore = null;
 let autoAdvanceTimer = null;
 
 // Sound toggle
-const soundEnabled = ref(true);
+const soundEnabled = ref(sound.enabled);
 
 // Computed Independent Questions for Player 1 and Player 2
 const p1CurrentQuestion = computed(() => {
@@ -95,13 +95,21 @@ const isGameOver = computed(() => {
   return game.value.status === 'finished' || (game.value.currentQuestionIndex >= totalQuestions.value && totalQuestions.value > 0);
 });
 
+// Stored default names stay 'Player 1'/'Player 2' (gameService uses them to
+// detect free slots); only the on-screen label is localized.
+const DEFAULT_NAMES = { p1: "1-O'yinchi", p2: "2-O'yinchi" };
+function displayName(key) {
+  const name = game.value[key]?.name;
+  return !name || name === 'Player 1' || name === 'Player 2' ? DEFAULT_NAMES[key] : name;
+}
+
 const winner = computed(() => {
   if (game.value.p1.score > game.value.p2.score) {
-    return { name: game.value.p1.name || 'Player 1', player: 'p1', score: game.value.p1.score };
+    return { name: displayName('p1'), player: 'p1', score: game.value.p1.score };
   } else if (game.value.p2.score > game.value.p1.score) {
-    return { name: game.value.p2.name || 'Player 2', player: 'p2', score: game.value.p2.score };
+    return { name: displayName('p2'), player: 'p2', score: game.value.p2.score };
   }
-  return { name: "It's a Tie!", player: 'tie', score: game.value.p1.score };
+  return { name: 'Durang!', player: 'tie', score: game.value.p1.score };
 });
 
 // Round duration: players have independently shuffled question orders,
@@ -310,10 +318,15 @@ async function handleNextQuestion() {
     autoAdvanceTimer = null;
   }
 
+  // Already finished: ignore stray calls (e.g. a late timeout) so the
+  // celebration and Firestore update don't fire twice.
+  if (game.value.status === 'finished') return;
+
   const nextIdx = game.value.currentQuestionIndex + 1;
-  
+
   if (nextIdx >= totalQuestions.value) {
-    // Finish Game
+    // Finish Game: stop the countdown so it can't time out behind the podium
+    stopTimer();
     game.value.status = 'finished';
     triggerConfetti();
     sound.playFanfare();
@@ -358,11 +371,13 @@ async function handleRestartGame() {
   game.value.p1.answeredCurrent = false;
   game.value.p1.selectedAnswer = null;
   game.value.p1.isCorrect = null;
+  game.value.p1.lastPointsWon = 0;
 
   game.value.p2.score = 0;
   game.value.p2.answeredCurrent = false;
   game.value.p2.selectedAnswer = null;
   game.value.p2.isCorrect = null;
+  game.value.p2.lastPointsWon = 0;
 
   if (gameId.value) {
     restartGame(gameId.value, game.value.p1Questions, game.value.p2Questions).catch(console.warn);
@@ -472,7 +487,7 @@ onUnmounted(() => {
         </div>
         <div>
           <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold text-white fs-5">{{ game.p1.name || 'Player 1' }}</span>
+            <span class="fw-bold text-white fs-5">{{ displayName('p1') }}</span>
             <span class="badge bg-warning text-dark px-2 py-0 fw-bold small">P1</span>
           </div>
           <div class="hud-score p1-score-text">
@@ -487,7 +502,7 @@ onUnmounted(() => {
         <!-- Question Badge -->
         <div class="text-center d-none d-md-block">
           <div class="badge bg-secondary bg-opacity-40 text-light px-3 py-1 rounded-pill mb-1">
-            Question {{ game.currentQuestionIndex + 1 }} of {{ totalQuestions }}
+            Savol {{ game.currentQuestionIndex + 1 }} / {{ totalQuestions }}
           </div>
           <div class="small text-secondary fw-semibold">
             PIN: <span class="text-warning fw-bold tracking-wider">{{ game.pin }}</span>
@@ -509,25 +524,25 @@ onUnmounted(() => {
             @click="userRole = 'board'" 
             class="btn btn-sm rounded-pill px-2 py-0 small fw-semibold"
             :class="userRole === 'board' ? 'btn-light text-dark shadow-sm' : 'btn-dark text-secondary'"
-            title="Smartboard Split Screen"
+            title="Ikkala o'yinchi bitta ekranda"
           >
-            🖥️ Split
+            🖥️ Ikkalasi
           </button>
           <button 
             @click="userRole = 'p1'" 
             class="btn btn-sm rounded-pill px-2 py-0 small fw-semibold"
             :class="userRole === 'p1' ? 'btn-warning text-dark shadow-sm' : 'btn-dark text-secondary'"
-            title="Student 1 (Orange)"
+            title="1-o'quvchi ekrani (to'q sariq)"
           >
-            🟧 Student 1
+            🟧 1-o'quvchi
           </button>
           <button 
             @click="userRole = 'p2'" 
             class="btn btn-sm rounded-pill px-2 py-0 small fw-semibold"
             :class="userRole === 'p2' ? 'btn-info text-dark shadow-sm' : 'btn-dark text-secondary'"
-            title="Student 2 (Blue)"
+            title="2-o'quvchi ekrani (ko'k)"
           >
-            🟦 Student 2
+            🟦 2-o'quvchi
           </button>
         </div>
 
@@ -537,9 +552,9 @@ onUnmounted(() => {
             @click="handleNextQuestion" 
             class="btn btn-sm btn-light rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow"
             :disabled="isGameOver"
-            title="Advance to next question"
+            title="Keyingi savolga o'tish"
           >
-            <span>Next</span>
+            <span>Keyingisi</span>
             <i class="bi bi-chevron-right"></i>
           </button>
 
@@ -547,7 +562,7 @@ onUnmounted(() => {
             @click="toggleAudio" 
             class="btn btn-sm btn-outline-secondary rounded-circle text-light"
             style="width: 36px; height: 36px;"
-            :title="soundEnabled ? 'Mute Audio' : 'Unmute Audio'"
+            :title="soundEnabled ? 'Ovozni o\'chirish' : 'Ovozni yoqish'"
           >
             <i :class="soundEnabled ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute-fill'"></i>
           </button>
@@ -556,7 +571,7 @@ onUnmounted(() => {
             to="/teacher" 
             class="btn btn-sm btn-outline-secondary rounded-circle text-light"
             style="width: 36px; height: 36px;"
-            title="Exit to Dashboard"
+            title="Ustoz paneliga qaytish"
           >
             <i class="bi bi-x-lg"></i>
           </router-link>
@@ -569,7 +584,7 @@ onUnmounted(() => {
         <div>
           <div class="d-flex align-items-center gap-2 justify-content-end">
             <span class="badge bg-info text-dark px-2 py-0 fw-bold small">P2</span>
-            <span class="fw-bold text-white fs-5">{{ game.p2.name || 'Player 2' }}</span>
+            <span class="fw-bold text-white fs-5">{{ displayName('p2') }}</span>
           </div>
           <div class="hud-score p2-score-text">
             {{ game.p2.score }} <span class="fs-6 text-secondary fw-normal">pts</span>
@@ -585,13 +600,13 @@ onUnmounted(() => {
     <!-- Auto-Advance Round Indicator Bar -->
     <div 
       v-if="game.roundEnded && !isGameOver" 
-      class="bg-warning text-dark text-center py-2 px-3 fw-bold small shadow d-flex align-items-center justify-content-center gap-2 animate__animated animate__fadeInDown"
-      style="background: linear-gradient(90deg, #FF9800, #FFC107); z-index: 20;"
+      class="round-banner bg-warning text-dark text-center py-2 px-3 fw-bold small shadow d-flex align-items-center justify-content-center gap-2 animate__animated animate__fadeInDown"
+      style="background: linear-gradient(90deg, #FF9800, #FFC107);"
     >
       <i class="bi bi-lightning-charge-fill fs-6"></i>
-      <span>Answers locked! Auto-advancing to next question in a moment...</span>
+      <span>Javoblar qabul qilindi! Keyingi savol hozir boshlanadi...</span>
       <button @click="handleNextQuestion" class="btn btn-dark btn-sm rounded-pill py-0 px-2 ms-2 fw-bold text-warning" style="font-size: 0.75rem;">
-        Skip <i class="bi bi-chevron-right"></i>
+        O'tkazish <i class="bi bi-chevron-right"></i>
       </button>
     </div>
 
@@ -608,8 +623,8 @@ onUnmounted(() => {
         <!-- P1 Header Tag -->
         <div class="d-flex justify-content-between align-items-center mb-3">
           <span class="badge rounded-pill px-3 py-2 fs-6 fw-bold shadow-sm" style="background-color: #FF5722; color: #FFF;">
-            <i class="bi bi-person-fill me-1"></i> {{ game.p1.name || 'Player 1' }}'s Side
-            <span v-if="userRole === 'p1'" class="ms-1 badge bg-dark text-warning">(Your Screen)</span>
+            <i class="bi bi-person-fill me-1"></i> {{ displayName('p1') }} tomoni
+            <span v-if="userRole === 'p1'" class="ms-1 badge bg-dark text-warning">(Sizning ekraningiz)</span>
           </span>
           <span class="badge bg-dark border border-secondary text-warning px-3 py-1">
             +{{ p1CurrentQuestion?.points || 100 }} pts
@@ -629,13 +644,13 @@ onUnmounted(() => {
             v-if="game.p1.isCorrect" 
             class="badge bg-success bg-opacity-75 fs-5 px-4 py-2 rounded-pill shadow-lg"
           >
-            <i class="bi bi-check-circle-fill me-2"></i> Correct! (+{{ game.p1.lastPointsWon }} pts)
+            <i class="bi bi-check-circle-fill me-2"></i> To'g'ri! (+{{ game.p1.lastPointsWon }} pts)
           </span>
           <span 
             v-else 
             class="badge bg-danger bg-opacity-75 fs-5 px-4 py-2 rounded-pill shadow-lg"
           >
-            <i class="bi bi-x-circle-fill me-2"></i> Incorrect!
+            <i class="bi bi-x-circle-fill me-2"></i> Noto'g'ri!
           </span>
         </div>
 
@@ -734,8 +749,8 @@ onUnmounted(() => {
         <!-- P2 Header Tag -->
         <div class="d-flex justify-content-between align-items-center mb-3">
           <span class="badge rounded-pill px-3 py-2 fs-6 fw-bold shadow-sm" style="background-color: #0288D1; color: #FFF;">
-            <i class="bi bi-person-fill me-1"></i> {{ game.p2.name || 'Player 2' }}'s Side
-            <span v-if="userRole === 'p2'" class="ms-1 badge bg-dark text-info">(Your Screen)</span>
+            <i class="bi bi-person-fill me-1"></i> {{ displayName('p2') }} tomoni
+            <span v-if="userRole === 'p2'" class="ms-1 badge bg-dark text-info">(Sizning ekraningiz)</span>
           </span>
           <span class="badge bg-dark border border-secondary text-info px-3 py-1">
             +{{ p2CurrentQuestion?.points || 100 }} pts
@@ -755,13 +770,13 @@ onUnmounted(() => {
             v-if="game.p2.isCorrect" 
             class="badge bg-success bg-opacity-75 fs-5 px-4 py-2 rounded-pill shadow-lg"
           >
-            <i class="bi bi-check-circle-fill me-2"></i> Correct! (+{{ game.p2.lastPointsWon }} pts)
+            <i class="bi bi-check-circle-fill me-2"></i> To'g'ri! (+{{ game.p2.lastPointsWon }} pts)
           </span>
           <span 
             v-else 
             class="badge bg-danger bg-opacity-75 fs-5 px-4 py-2 rounded-pill shadow-lg"
           >
-            <i class="bi bi-x-circle-fill me-2"></i> Incorrect!
+            <i class="bi bi-x-circle-fill me-2"></i> Noto'g'ri!
           </span>
         </div>
 
@@ -862,11 +877,11 @@ onUnmounted(() => {
         </div>
 
         <h1 class="display-4 fw-extrabold brand-font mb-2" style="background: linear-gradient(135deg, #FFD700 0%, #FF8C00 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
-          {{ winner.player === 'tie' ? "IT'S A DRAW!" : `${winner.name} WINS!` }}
+          {{ winner.player === 'tie' ? 'DURANG!' : `${winner.name} G'OLIB!` }}
         </h1>
 
         <p class="fs-5 text-secondary mb-4">
-          Great job by both contestants in this Smartboard Quiz Battle!
+          Ikkala ishtirokchi ham zo'r o'ynadi!
         </p>
 
         <!-- Final Score Comparison -->
@@ -878,8 +893,8 @@ onUnmounted(() => {
               class="p-4 rounded-4 border text-center transition-all"
               :class="winner.player === 'p1' ? 'border-warning bg-warning bg-opacity-10 shadow-lg' : 'border-secondary border-opacity-25 bg-dark'"
             >
-              <span class="badge bg-warning text-dark px-3 py-1 rounded-pill mb-2 fw-bold">PLAYER 1</span>
-              <h4 class="fw-bold text-white">{{ game.p1.name || 'Player 1' }}</h4>
+              <span class="badge bg-warning text-dark px-3 py-1 rounded-pill mb-2 fw-bold">1-O'YINCHI</span>
+              <h4 class="fw-bold text-white">{{ displayName('p1') }}</h4>
               <div class="display-5 fw-bold p1-score-text mt-2">
                 {{ game.p1.score }} <span class="fs-6 text-secondary">pts</span>
               </div>
@@ -892,8 +907,8 @@ onUnmounted(() => {
               class="p-4 rounded-4 border text-center transition-all"
               :class="winner.player === 'p2' ? 'border-info bg-info bg-opacity-10 shadow-lg' : 'border-secondary border-opacity-25 bg-dark'"
             >
-              <span class="badge bg-info text-dark px-3 py-1 rounded-pill mb-2 fw-bold">PLAYER 2</span>
-              <h4 class="fw-bold text-white">{{ game.p2.name || 'Player 2' }}</h4>
+              <span class="badge bg-info text-dark px-3 py-1 rounded-pill mb-2 fw-bold">2-O'YINCHI</span>
+              <h4 class="fw-bold text-white">{{ displayName('p2') }}</h4>
               <div class="display-5 fw-bold p2-score-text mt-2">
                 {{ game.p2.score }} <span class="fs-6 text-secondary">pts</span>
               </div>
@@ -909,7 +924,7 @@ onUnmounted(() => {
             class="btn btn-lg btn-warning rounded-pill px-5 py-3 fw-bold text-dark shadow-lg d-flex align-items-center gap-2"
           >
             <i class="bi bi-arrow-repeat fs-4"></i>
-            <span>Play Again</span>
+            <span>Qayta o'ynash</span>
           </button>
 
           <router-link 
@@ -917,7 +932,7 @@ onUnmounted(() => {
             class="btn btn-lg btn-outline-light rounded-pill px-5 py-3 fw-semibold d-flex align-items-center gap-2"
           >
             <i class="bi bi-gear-fill fs-5"></i>
-            <span>Teacher Dashboard</span>
+            <span>Ustoz paneli</span>
           </router-link>
         </div>
 

@@ -49,6 +49,8 @@ const isSaving = ref(false);
 const isStarting = ref(false);
 const saveSuccessToast = ref(false);
 const errorMessage = ref('');
+// In-flight saveQuiz() promise for a new quiz (see handleSaveQuiz)
+let pendingCreate = null;
 
 // Computed active question in editor
 const activeQuestion = computed(() => {
@@ -309,7 +311,18 @@ async function handleSaveQuiz() {
       questions: JSON.parse(JSON.stringify(cleanedQuestions))
     };
 
-    if (currentQuiz.id && !currentQuiz.id.startsWith('template-') && !currentQuiz.id.startsWith('temp-')) {
+    if (currentQuiz.id && currentQuiz.id.startsWith('temp-') && pendingCreate) {
+      // A first save of this new quiz is still in flight: don't create a
+      // duplicate document, update the one being created once it exists.
+      const tempId = currentQuiz.id;
+      const idx = allQuizzes.value.findIndex(q => q.id === tempId);
+      if (idx !== -1) allQuizzes.value[idx] = { id: tempId, ...payload };
+      pendingCreate
+        .then(res => updateQuiz(res.id, payload))
+        .catch(err => {
+          errorMessage.value = 'Orqa fonda saqlashda xatolik: ' + err.message;
+        });
+    } else if (currentQuiz.id && !currentQuiz.id.startsWith('template-') && !currentQuiz.id.startsWith('temp-')) {
       // Optimistic Update
       const idx = allQuizzes.value.findIndex(q => q.id === currentQuiz.id);
       if (idx !== -1) {
@@ -329,10 +342,14 @@ async function handleSaveQuiz() {
       allQuizzes.value.unshift({ id: tempId, ...payload });
       
       // Async background save
-      saveQuiz(payload).then(res => {
-        currentQuiz.id = res.id;
+      const createPromise = saveQuiz(payload);
+      pendingCreate = createPromise;
+      createPromise.then(res => {
+        if (currentQuiz.id === tempId) currentQuiz.id = res.id;
         const idx = allQuizzes.value.findIndex(q => q.id === tempId);
         if (idx !== -1) allQuizzes.value[idx].id = res.id;
+      }).finally(() => {
+        if (pendingCreate === createPromise) pendingCreate = null;
       }).catch(err => {
         errorMessage.value = 'Orqa fonda saqlashda xatolik: ' + err.message;
         // Revert temp ID so user can try saving as new again
