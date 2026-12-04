@@ -11,7 +11,7 @@ import {
   orderBy,
   limit
 } from 'firebase/firestore';
-import { db } from './config';
+import { db, isFirebaseConfigured } from './config';
 import { toFirestoreData } from '../utils/helpers';
 
 const QUIZZES_COLLECTION = 'quizzes';
@@ -188,6 +188,13 @@ export const DEFAULT_QUIZZES = [
  * Fetch all saved quizzes from Firestore (or starter templates if empty/offline)
  */
 export async function getQuizzes() {
+  if (!isFirebaseConfigured) {
+    return DEFAULT_QUIZZES.map((q, idx) => ({
+      id: `template-${idx + 1}`,
+      isTemplate: true,
+      ...q
+    }));
+  }
   try {
     const q = collection(db, QUIZZES_COLLECTION);
     const snapshot = await getDocs(q);

@@ -12,6 +12,11 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:1234567890:web:abcdef"
 };
 
+// True only when real Firebase keys are provided. With the dummy fallback
+// config every Firestore read hangs ~10s before failing, so services use this
+// to fall back to the built-in starter content immediately.
+export const isFirebaseConfigured = !!import.meta.env.VITE_FIREBASE_API_KEY;
+
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 

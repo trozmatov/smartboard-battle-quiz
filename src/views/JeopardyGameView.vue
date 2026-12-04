@@ -228,15 +228,18 @@ function resetGame() {
   sound.playCorrect();
 }
 
+function onFullscreenChange() {
+  isFullscreen.value = !!document.fullscreenElement;
+}
+
 onMounted(() => {
   loadGame();
-  document.addEventListener('fullscreenchange', () => {
-    isFullscreen.value = !!document.fullscreenElement;
-  });
+  document.addEventListener('fullscreenchange', onFullscreenChange);
 });
 
 onUnmounted(() => {
   stopTimer();
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
 });
 </script>
 
@@ -546,11 +549,14 @@ onUnmounted(() => {
 }
 
 .arena-category-card {
-  min-height: 85px;
+  min-height: clamp(64px, 8vh, 100px);
 }
 
 .arena-point-card {
-  min-height: 115px;
+  /* Scale with screen height so the board and the team scoreboard below it
+     both fit on a 16:9 classroom display without scrolling. */
+  min-height: clamp(72px, 10.5vh, 150px);
+  padding: 0.5rem !important;
   background: linear-gradient(180deg, #0D1C3D 0%, #071024 100%);
   border: 2px solid rgba(59, 130, 246, 0.4);
 }
